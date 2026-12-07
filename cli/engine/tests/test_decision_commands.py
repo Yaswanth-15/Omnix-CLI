@@ -29,7 +29,7 @@ def test_add_rejects_blank_decision_title_without_creating_record_file(
 
     assert result.exit_code != 0
     assert "Decision title is required." in result.output
-    assert not (tmp_path / ".omnix" / "cli_records.json").exists()
+    assert not (tmp_path / ".project" / "cli_records.json").exists()
 
 
 def test_add_saves_valid_decision_title(tmp_path: Path) -> None:
@@ -43,5 +43,5 @@ def test_add_saves_valid_decision_title(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "Saved local decision" in result.output
     assert "Use SQLite" in result.output
-    records = (tmp_path / ".omnix" / "cli_records.json").read_text(encoding="utf-8")
+    records = (tmp_path / ".project" / "cli_records.json").read_text(encoding="utf-8")
     assert '"title": "Use SQLite"' in records
