@@ -135,7 +135,7 @@ apply changes or run your application's tests.
 | Discuss or inspect project context | `omnix chat "message"`, `omnix memory`, `omnix goals`, `omnix decisions` |
 | Create and inspect architecture | `omnix architect`, `omnix blueprint` |
 | Plan and run engineering tasks | `omnix plan`, `omnix tasks`, `omnix execute TASK_ID`, `omnix execute-all`, `omnix execution` |
-| Integrate and inspect outputs | `omnix integrate`, `omnix integration`, `omnix artifacts`, `omnix artifacts --json`, `omnix artifact ARTIFACT_ID` |
+| Integrate and inspect outputs | `omnix integrate`, `omnix integration`, `omnix artifacts`, [`omnix artifacts --json`](docs/artifact-json.md), `omnix artifact ARTIFACT_ID` |
 | Check quality and repair issues | `omnix qa`, `omnix quality`, `omnix repair`, `omnix repairs` |
 | Run the complete pipeline | `omnix build "goal"`, `omnix build-status`, `omnix builds` |
 | Use a linked Omnix workspace | `omnix login`, `omnix link`, `omnix status`, `omnix issues list`, `omnix sessions history` |
