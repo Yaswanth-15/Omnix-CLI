@@ -17,10 +17,12 @@ concurrency:
 
 jobs:
   engine:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         python: ["3.12", "3.14"]
     defaults:
       run:
@@ -34,7 +36,45 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install uv==0.11.22
       - run: uv sync --frozen --extra dev
-      - run: cmp LICENSE ../../LICENSE
+      - run: python -c "from pathlib import Path; assert Path('LICENSE').read_bytes() == Path('../../LICENSE').read_bytes()"
       - run: uv run --frozen ruff check omnix_cli tests
       - run: uv run --frozen mypy omnix_cli
       - run: uv run --frozen pytest -q
+
+  native-windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install uv==0.11.22
+      - run: uv sync --project cli/engine --frozen
+      - run: rustup toolchain install stable --profile minimal --component rustfmt
+      - run: cargo +stable fmt --manifest-path cli/terminal/Cargo.toml --check
+      - run: cargo +stable test --locked --manifest-path cli/terminal/Cargo.toml
+      - run: cargo +stable build --locked --release --manifest-path cli/terminal/Cargo.toml
+      - name: Verify the native Windows launcher
+        run: |
+          $env:OMNIX_PYTHON = (Resolve-Path cli/engine/.venv/Scripts/python.exe).Path
+          & cli/terminal/target/release/omnix.exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & cli/terminal/target/release/omnix.exe --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $workspace = Join-Path $env:RUNNER_TEMP "Omnix Projects/Café"
+          & cli/terminal/target/release/omnix.exe init --workspace $workspace --project-name "Windows smoke"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $blueprintPath = Join-Path $workspace ".project/project.blueprint.json"
+          if (-not (Test-Path -LiteralPath $blueprintPath -PathType Leaf)) {
+            throw "Expected blueprint was not created at $blueprintPath"
+          }
+          $blueprint = Get-Content -LiteralPath $blueprintPath -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
+          if ($blueprint.project_name -cne "Windows smoke") {
+            throw "Expected project_name 'Windows smoke' in $blueprintPath; got '$($blueprint.project_name)'"
+          }
+          Write-Host "Verified blueprint path and project_name: $blueprintPath"
+          & cli/terminal/target/release/omnix.exe blueprint --workspace $workspace
+          exit $LASTEXITCODE

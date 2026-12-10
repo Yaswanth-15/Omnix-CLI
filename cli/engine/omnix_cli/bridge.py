@@ -380,7 +380,7 @@ class Bridge:
             self.emit({"event": "error", "id": request_id, "message": "No active command."})
             return
         try:
-            if os.name == "nt":
+            if sys.platform == "win32":
                 process.terminate()
             else:
                 os.killpg(process.pid, signal.SIGINT)
@@ -406,7 +406,7 @@ class Bridge:
         except TimeoutError:
             pass
         try:
-            if os.name == "nt":
+            if sys.platform == "win32":
                 process.terminate()
             else:
                 os.killpg(process.pid, signal.SIGTERM)
@@ -414,7 +414,7 @@ class Bridge:
             return
         except (ProcessLookupError, TimeoutError):
             pass
-        if os.name == "nt":
+        if sys.platform == "win32":
             process.kill()
         else:
             with suppress(ProcessLookupError):

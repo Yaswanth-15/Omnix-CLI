@@ -33,6 +33,43 @@ for behavior changes. For terminal changes, include the terminal, platform, size
 and screenshots or a transcript when relevant. For installer or packaging
 changes, use the [packaging guide](packaging/README.md).
 
+## Your first PR and your next one
+
+For a first contribution, choose one small issue, read the related code or documentation, and keep the change focused. A short proposal in the issue is useful when the intended behaviour is unclear. After your first PR, use the review to understand the project's conventions, then pick a narrowly scoped follow-up rather than combining unrelated changes.
+
+### Run one focused test
+
+For an engine change, run one relevant test before the full suite. For example:
+
+```sh
+(cd cli/engine && uv run --frozen pytest -q tests/test_provider_config.py)
+```
+
+For a terminal change, select a Rust test by name:
+
+```sh
+cargo test --locked --manifest-path cli/terminal/Cargo.toml <test_filter>
+```
+
+Use the filter that matches the test you changed. Then run the full validation commands above before requesting review.
+
+### Validate documentation changes
+
+For documentation-only PRs, check whitespace and links before opening the PR:
+
+```sh
+git diff --check
+
+test -e docs/reset-workspace.md
+```
+
+Also inspect every relative Markdown link from the file that contains it, and copy each changed command into a scratch checkout or shell to confirm it works. Replace the example path above with the page your documentation links to.
+
+### Pick a follow-up issue
+
+Start with the project overviews in [#1](https://github.com/bibek200620/Omnix-CLI/issues/1) and [#25](https://github.com/bibek200620/Omnix-CLI/issues/25). If you want a terminal-focused task, review [#63](https://github.com/bibek200620/Omnix-CLI/issues/63) and its related [#62](https://github.com/bibek200620/Omnix-CLI/issues/62). For workspace-path work, read [#67](https://github.com/bibek200620/Omnix-CLI/issues/67) alongside [#66](https://github.com/bibek200620/Omnix-CLI/issues/66) so the related behaviour stays consistent.
+
+After your first PR, ask for a focused review of the next issue's proposed approach if you are unsure how it fits the existing design.
 On Linux and macOS, build the native executable to run the pseudo-terminal
 tests for command insertion, execution, cancellation, and recovery:
 

@@ -10,12 +10,15 @@ use std::{
     time::Duration,
 };
 
+#[cfg(not(windows))]
+use crossterm::event::{
+    KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+};
 use crossterm::{
     cursor::{SetCursorStyle, Show},
     event::{
         self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
-        KeyboardEnhancementFlags, MouseEventKind, PopKeyboardEnhancementFlags,
-        PushKeyboardEnhancementFlags,
+        MouseEventKind,
     },
     execute,
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
@@ -211,6 +214,7 @@ impl EngineBridge {
         process
             .args(["-m", "omnix_cli.bridge", "--workspace"])
             .arg(workspace)
+            .env("PYTHONIOENCODING", "utf-8")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
@@ -993,6 +997,30 @@ impl App {
     }
 }
 
+// The legacy Windows console API has no progressive keyboard protocol.
+// Native Windows key events remain available without these optional flags.
+fn set_keyboard_enhancements(output: &mut impl Write, enabled: bool) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        let _ = (output, enabled);
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        if enabled {
+            execute!(
+                output,
+                PushKeyboardEnhancementFlags(
+                    KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                        | KeyboardEnhancementFlags::REPORT_EVENT_TYPES,
+                )
+            )
+        } else {
+            execute!(output, PopKeyboardEnhancementFlags)
+        }
+    }
+}
+
 struct TerminalSession {
     active: bool,
 }
@@ -1000,16 +1028,23 @@ struct TerminalSession {
 impl TerminalSession {
     fn enter() -> io::Result<Self> {
         terminal::enable_raw_mode()?;
-        if let Err(error) = execute!(
-            io::stdout(),
-            EnterAlternateScreen,
-            EnableMouseCapture,
-            PushKeyboardEnhancementFlags(
-                KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
-                    | KeyboardEnhancementFlags::REPORT_EVENT_TYPES,
-            ),
-            SetCursorStyle::BlinkingBlock
-        ) {
+        let result = (|| {
+            execute!(
+                io::stdout(),
+                EnterAlternateScreen,
+                EnableMouseCapture,
+                SetCursorStyle::BlinkingBlock
+            )?;
+            set_keyboard_enhancements(&mut io::stdout(), true)
+        })();
+        if let Err(error) = result {
+            let _ = execute!(
+                io::stdout(),
+                SetCursorStyle::DefaultUserShape,
+                Show,
+                DisableMouseCapture,
+                LeaveAlternateScreen
+            );
             let _ = terminal::disable_raw_mode();
             return Err(error);
         }
@@ -1018,37 +1053,24 @@ impl TerminalSession {
 
     fn suspend(&mut self) -> io::Result<()> {
         if self.active {
-            execute!(
+            let keyboard = set_keyboard_enhancements(&mut io::stdout(), false);
+            let screen = execute!(
                 io::stdout(),
                 SetCursorStyle::DefaultUserShape,
                 Show,
                 DisableMouseCapture,
-                PopKeyboardEnhancementFlags,
                 LeaveAlternateScreen
-            )?;
-            terminal::disable_raw_mode()?;
+            );
+            let raw = terminal::disable_raw_mode();
             self.active = false;
+            keyboard.and(screen).and(raw)?;
         }
         Ok(())
     }
 
     fn resume(&mut self) -> io::Result<()> {
         if !self.active {
-            terminal::enable_raw_mode()?;
-            if let Err(error) = execute!(
-                io::stdout(),
-                EnterAlternateScreen,
-                EnableMouseCapture,
-                PushKeyboardEnhancementFlags(
-                    KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
-                        | KeyboardEnhancementFlags::REPORT_EVENT_TYPES,
-                ),
-                SetCursorStyle::BlinkingBlock
-            ) {
-                let _ = terminal::disable_raw_mode();
-                return Err(error);
-            }
-            self.active = true;
+            *self = Self::enter()?;
         }
         Ok(())
     }
@@ -2211,6 +2233,17 @@ fn draw_footer(frame: &mut Frame<'_>, area: Rect, app: &App, palette: &Palette) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keyboard_enhancements_follow_the_platform_backend() {
+        let mut output = Vec::new();
+        set_keyboard_enhancements(&mut output, true).unwrap();
+        set_keyboard_enhancements(&mut output, false).unwrap();
+        #[cfg(windows)]
+        assert!(output.is_empty());
+        #[cfg(not(windows))]
+        assert_eq!(output, b"\x1b[>3u\x1b[<1u");
+    }
 
     #[test]
     fn shift_return_adds_a_line_without_submitting() {
